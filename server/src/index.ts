@@ -5,41 +5,46 @@ import dotenv from "dotenv";
 import { ApolloServer } from "apollo-server-express";
 
 import { connectDB } from "./config/db";
+import { typeDefs } from "./graphql/typeDefs";
+import { resolvers } from "./graphql/resolvers";
+import { authMiddleware } from "./middleware/auth";
 
 dotenv.config();
 
 const app = express();
 app.use(cors());
+app.use(express.json());
 
 const httpServer = http.createServer(app);
 
 const server = new ApolloServer({
-  typeDefs: `
-    type Query {
-      _health: String
-    }
-  `,
-  resolvers: {
-    Query: {
-      _health: () => "Steppy API is running"
-    }
+  typeDefs,
+  resolvers,
+  context: ({ req }) => {
+    const user = authMiddleware(req);
+    return { user };
   }
 });
 
 async function start() {
-  // 1️⃣ Алдымен MongoDB
-  await connectDB();
+  try {
+    // 1️⃣ MongoDB
+    await connectDB();
 
-  // 2️⃣ Сосын Apollo Server
-  await server.start();
-  server.applyMiddleware({ app });
+    // 2️⃣ Apollo Server
+    await server.start();
+    server.applyMiddleware({ app });
 
-  // 3️⃣ Соңында HTTP server
-  httpServer.listen(process.env.PORT || 4000, () => {
-    console.log(
-      `🚀 Server ready at http://localhost:${process.env.PORT || 4000}${server.graphqlPath}`
-    );
-  });
+    // 3️⃣ HTTP server
+    const PORT = process.env.PORT || 4000;
+    httpServer.listen(PORT, () => {
+      console.log(
+        `🚀 Server ready at http://localhost:${PORT}${server.graphqlPath}`
+      );
+    });
+  } catch (error) {
+    console.error("❌ Server failed to start", error);
+  }
 }
 
 start();
